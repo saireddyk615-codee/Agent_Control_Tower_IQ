@@ -1,6 +1,6 @@
+import { readPortalJson } from "@/lib/security/portalAccess";
 import { generatePRReport } from "@/lib/report/generatePRReport";
 import {
-  readJsonObject,
   validateAttackReplays,
   validateFixResult,
   validateScanResult,
@@ -9,7 +9,7 @@ import {
 
 export async function POST(request: Request) {
   try {
-    const body = await readJsonObject(request);
+    const body = await readPortalJson(request);
     const report = generatePRReport({
       scanResult: validateScanResult(body.scanResult),
       fixResult: validateFixResult(body.fixResult),

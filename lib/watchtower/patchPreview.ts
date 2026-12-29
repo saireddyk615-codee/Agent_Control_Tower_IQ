@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { writeProjectFile } from "./projectFiles.ts";
 import { join } from "node:path";
 import type { WatchtowerRunResult } from "../../types/security.ts";
 import { validateWatchtowerRepoPath } from "./watchtowerValidation.ts";
@@ -21,7 +21,6 @@ ${findings.map((finding) => `# Finding: ${finding.id} ${finding.title ?? finding
 `).join("\n") || "# No selected manual-risk findings were available for a patch preview.\n"}`;
   const directory = join(repoPath, ".agent-control-tower");
   const patchPath = join(directory, "watchtower-suggested-fixes.patch");
-  await mkdir(directory, { recursive: true });
-  await writeFile(patchPath, patchPreview, "utf8");
+  await writeProjectFile(repoPath, patchPath, patchPreview);
   return { patchPath, patchPreview, manualReviewRequired: true };
 }

@@ -1,7 +1,8 @@
-import { RequestValidationError, readJsonObject, validationErrorResponse } from "@/lib/security/validateRequest";
+import { readPortalJson } from "@/lib/security/portalAccess";
+import { RequestValidationError, validationErrorResponse } from "@/lib/security/validateRequest";
 
 export async function readStudioBody(request: Request) {
-  return readJsonObject(request);
+  return readPortalJson(request);
 }
 
 export function requiredText(value: unknown, label: string, maxLength = 100_000): string {

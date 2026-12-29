@@ -1,9 +1,10 @@
+import { readPortalJson } from "@/lib/security/portalAccess";
 import { access } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { readJsonObject, RequestValidationError, validationErrorResponse } from "@/lib/security/validateRequest";
+import { RequestValidationError, validationErrorResponse } from "@/lib/security/validateRequest";
 import { compareProjectRisks, writeProjectRiskComparisonReports } from "@/lib/watchtower/projectComparison";
 import { runWatchtowerOnce } from "@/lib/watchtower/watchtowerEngine";
-import { validateWatchtowerRepoPath } from "@/lib/watchtower/watchtowerValidation";
+import { approvedPortalRepo } from "@/lib/watchtower/watchtowerValidation";
 
 export const runtime = "nodejs";
 
@@ -13,12 +14,12 @@ async function exists(path: string) {
 
 export async function POST(request: Request) {
   try {
-    const body = await readJsonObject(request);
+    const body = await readPortalJson(request);
     if (!Array.isArray(body.repoPaths) || !body.repoPaths.length || body.repoPaths.length > 20 || !body.repoPaths.every((path) => typeof path === "string" && path.length <= 4_096)) {
       throw new RequestValidationError("repoPaths must be a non-empty bounded string array.");
     }
     const runIfMissing = body.runIfMissing === true;
-    const repoPaths = await Promise.all(body.repoPaths.map((path) => validateWatchtowerRepoPath(path)));
+    const repoPaths = await Promise.all(body.repoPaths.map((path) => approvedPortalRepo(path)));
     const reports = [];
     for (const repoPath of repoPaths) {
       const reportPath = join(repoPath, ".agent-control-tower", "watchtower-latest.json");

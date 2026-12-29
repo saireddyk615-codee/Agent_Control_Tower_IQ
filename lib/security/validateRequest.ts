@@ -196,7 +196,7 @@ export function validateAttackReplays(value: unknown): AttackReplay[] | undefine
 
 export async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
   const contentType = request.headers.get("content-type") ?? "";
-  if (!contentType.toLowerCase().includes("application/json")) {
+  if (contentType.split(";", 1)[0].trim().toLowerCase() !== "application/json") {
     throw new RequestValidationError("Content-Type must be application/json.");
   }
 
@@ -205,13 +205,27 @@ export async function readJsonObject(request: Request): Promise<Record<string, u
     throw new RequestValidationError("Request body exceeds the maximum supported size.", 413);
   }
 
-  const rawBody = await request.text();
-  if (rawBody.length === 0) {
-    throw new RequestValidationError("Request body must contain valid JSON.");
+  const reader = request.body?.getReader();
+  if (!reader) throw new RequestValidationError("Request body must contain valid JSON.");
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let rawBody = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_REQUEST_BODY_LENGTH) {
+        void reader.cancel().catch(() => {});
+        throw new RequestValidationError("Request body exceeds the maximum supported size.", 413);
+      }
+      rawBody += decoder.decode(value, { stream: true });
+    }
+    rawBody += decoder.decode();
+  } finally {
+    reader.releaseLock();
   }
-  if (rawBody.length > MAX_REQUEST_BODY_LENGTH) {
-    throw new RequestValidationError("Request body exceeds the maximum supported size.", 413);
-  }
+  if (!bytes) throw new RequestValidationError("Request body must contain valid JSON.");
 
   try {
     const parsed: unknown = JSON.parse(rawBody);
@@ -229,7 +243,9 @@ export async function readJsonObject(request: Request): Promise<Record<string, u
 
 export function validationErrorResponse(error: unknown, fallbackMessage: string): Response {
   if (error instanceof RequestValidationError) {
-    return Response.json({ error: error.message }, { status: error.status });
+    const headers = new Headers({ "Cache-Control": "no-store" });
+    if (error.status === 401) headers.set("WWW-Authenticate", 'Basic realm="Watchtower", charset="UTF-8"');
+    return Response.json({ error: error.message }, { status: error.status, headers });
   }
   return Response.json({ error: fallbackMessage }, { status: 500 });
 }

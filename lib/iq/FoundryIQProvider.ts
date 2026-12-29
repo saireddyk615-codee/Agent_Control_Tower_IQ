@@ -122,6 +122,7 @@ export class FoundryIQProvider implements IQProvider {
       const url = `${this.endpoint}/knowledgebases/${encodeURIComponent(this.knowledgeBaseName)}/retrieve?api-version=${encodeURIComponent(this.apiVersion)}`;
       const response = await fetch(url, {
         method: "POST",
+        redirect: "error",
         headers: {
           "Content-Type": "application/json",
           "api-key": this.apiKey,

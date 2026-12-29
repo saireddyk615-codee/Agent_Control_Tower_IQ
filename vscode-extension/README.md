@@ -14,9 +14,11 @@ Commands:
 - `Agent Watchtower: Install Pre-Commit Gate`
 - `Agent Watchtower: Generate Agent Instructions`
 
-The extension invokes the local Watchtower CLI with Node and a safe argument array. It scans the
+The extension invokes its bundled Watchtower CLI with Node and a safe argument array. It scans the
 currently opened workspace and does not upload files or execute project code.
 
 The Agent Watchtower Activity Bar view summarizes status, risk, critical/high findings, fix plan,
 artifacts, and report commands. File-level findings also expose safe-fix code actions where
 applicable.
+
+Build from the source checkout with `npm ci` at the repository root, then `npm ci` and `npm run package` inside `vscode-extension`. The VSIX includes the scanner and its runtime dependencies.

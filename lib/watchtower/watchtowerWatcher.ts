@@ -25,7 +25,7 @@ export async function startWatchtowerWatcher(config: WatchtowerConfig, onEvent: 
       emit({ type: "scan_completed", message: error instanceof Error ? error.message : "Watchtower scan failed.", severity: "high" });
     } finally { running = false; }
   };
-  const watcher = chokidar.watch(repoPath, { ignored, ignoreInitial: true, persistent: true, awaitWriteFinish: { stabilityThreshold: 200, pollInterval: 50 } });
+  const watcher = chokidar.watch(repoPath, { ignored, followSymlinks: false, ignoreInitial: true, persistent: true, awaitWriteFinish: { stabilityThreshold: 200, pollInterval: 50 } });
   watcher.on("all", (_event, path) => {
     const file = relative(repoPath, path);
     emit({ type: "file_changed", message: `${file} changed.`, file });

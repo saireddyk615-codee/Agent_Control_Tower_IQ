@@ -1,6 +1,6 @@
-import { mkdir } from "node:fs/promises";
+import { writeProjectFile } from "../watchtower/projectFiles.ts";
 import { join } from "node:path";
-import { createWriteStream } from "node:fs";
+import { buffer } from "node:stream/consumers";
 import PDFDocument from "pdfkit";
 import type { WatchtowerUserReport } from "../../types/security.ts";
 import type { FindingEnrichment } from "../foundry-iq/types.ts";
@@ -12,12 +12,10 @@ export async function generateWatchtowerPdfReport(input: {
   outputDir: string;
   foundryIqEvidence?: { mode?: "azure" | "mock"; enrichments: FindingEnrichment[] };
 }): Promise<{ pdfPath: string; fileName: string }> {
-  await mkdir(input.outputDir, { recursive: true });
   const fileName = "WATCHTOWER_SECURITY_REPORT.pdf";
   const pdfPath = join(input.outputDir, fileName);
   const document = new PDFDocument({ margin: 48, size: "LETTER", info: { Title: "Agent Watchtower Security Report" } });
-  const stream = createWriteStream(pdfPath);
-  document.pipe(stream);
+  const pdf = buffer(document);
   const heading = (title: string) => document.moveDown().fontSize(15).fillColor("#0f172a").text(title).moveDown(0.4);
   const row = (label: string, value: string | number) => document.fontSize(9).fillColor("#475569").text(`${label}: `, { continued: true }).fillColor("#0f172a").text(String(value));
 
@@ -75,10 +73,6 @@ export async function generateWatchtowerPdfReport(input: {
   heading("Security Model");
   ["Local scan only", "No source code upload", "No project code execution", "High-risk fixes require human review"].forEach((item) => document.fontSize(9).text(`• ${item}`));
   document.end();
-  await new Promise<void>((resolve, reject) => {
-    stream.on("finish", resolve);
-    stream.on("error", reject);
-    document.on("error", reject);
-  });
+  await writeProjectFile(input.repoPath, pdfPath, await pdf);
   return { pdfPath, fileName };
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { access, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { generateWatchtowerPdfReport } from "../lib/reports/watchtowerPdfReport.ts";
@@ -10,7 +10,9 @@ import { runWatchtowerOnce } from "../lib/watchtower/watchtowerEngine.ts";
 import { toWatchtowerUserReport } from "../lib/watchtower/watchtowerUserReport.ts";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const PROJECTS = [
+const paths = process.argv.slice(2);
+if (paths.length && paths.length !== 2) throw new Error("Pass two project directories for the live test.");
+const PROJECTS = paths.length ? paths.map((path) => ({ name: basename(path), requestedPath: path, candidates: [path] })) : [
   { name: "stealth-resume-ace", requestedPath: "~/IdeaProjects/rovora1/stealth-resume-ace", candidates: ["~/IdeaProjects/rovora1/stealth-resume-ace", "~/IdeaProjects/RoVora1/stealth-resume-ace"] },
   { name: "Agent Control Tower IQ", requestedPath: "~/IdeaProjects/SecureGuard-LM IQ", candidates: ["~/IdeaProjects/SecureGuard-LM IQ"] },
 ];

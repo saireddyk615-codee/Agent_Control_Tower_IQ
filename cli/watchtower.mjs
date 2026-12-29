@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { readFile } from "node:fs/promises";
+import { readProjectText } from "../lib/watchtower/projectFiles.ts";
 import { basename, join, resolve } from "node:path";
 import { compareProjectRisks, writeProjectRiskComparisonReports } from "../lib/watchtower/projectComparison.ts";
 import { installWatchtowerPreCommitHook } from "../lib/watchtower/gitHookInstaller.ts";
-import { applyWatchtowerSafeFixes } from "../lib/watchtower/safeFixEngine.ts";
+import { applyWatchtowerSafeFixes, generateWatchtowerInstructions } from "../lib/watchtower/safeFixEngine.ts";
 import { runWatchtowerOnce } from "../lib/watchtower/watchtowerEngine.ts";
 import { validateWatchtowerRepoPath } from "../lib/watchtower/watchtowerValidation.ts";
 import { startWatchtowerWatcher } from "../lib/watchtower/watchtowerWatcher.ts";
@@ -113,13 +113,15 @@ ${paths.jsonPath}`);
     const stop = async () => { await watcher.stop(); process.exit(0); };
     process.on("SIGINT", stop);
     process.on("SIGTERM", stop);
+  } else if (command === "generate-instructions") {
+    await generateWatchtowerInstructions(await validateWatchtowerRepoPath(repoPath));
   } else if (command === "install-hook") {
-    const result = await installWatchtowerPreCommitHook(repoPath);
+    const result = await installWatchtowerPreCommitHook(repoPath, resolve(process.argv[1]));
     console.log(result.message);
     if (!result.installed) process.exitCode = 1;
   } else if (command === "report") {
     const validatedRepoPath = await validateWatchtowerRepoPath(repoPath);
-    console.log(await readFile(join(validatedRepoPath, ".agent-control-tower", "watchtower-latest.json"), "utf8"));
+    console.log(await readProjectText(validatedRepoPath, join(validatedRepoPath, ".agent-control-tower", "watchtower-latest.json")));
   } else {
     console.error("Usage: watchtower <scan|watch|install-hook|report|compare> --repo <path> [--commit-gate] | compare --repos <comma-separated paths>");
     process.exitCode = 1;

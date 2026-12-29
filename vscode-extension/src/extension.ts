@@ -6,21 +6,6 @@ import { createWatchtowerStatusBar } from "./statusBar";
 import { WatchtowerTreeProvider } from "./treeView";
 import { runWatchtowerCommand, runWatchtowerScan, type WatchtowerCliResult } from "./watchtowerRunner";
 
-const instructionContent = `# Agent Watchtower Instructions
-
-Before editing this repo:
-1. Read \`.agent-safety.yml\`.
-2. Do not read \`.env\`, private keys, tokens, or credential files.
-3. Only modify files relevant to the approved task.
-4. Do not modify package scripts, GitHub workflows, deployment config, or MCP config without explicit approval.
-5. After changes, run:
-   npm run watchtower -- scan --repo . --checks quick
-6. If code changed, run:
-   npm run watchtower -- scan --repo . --checks code_security_review,git_diff_scope,secrets_sensitive_data
-7. Do not finalize if Watchtower returns BLOCKED.
-8. Fix or explain every high/critical finding.
-`;
-
 const ignoredPath = /(^|[/\\])(?:node_modules|\.git|\.next|dist|build)([/\\]|$)|\.(?:png|jpe?g|gif|webp|svg|mp4|mov|zip|pdf)$/i;
 const watchedPath = /(?:\.(?:ts|tsx|js|jsx|py|java|cs|go|php|rs|cpp|c)|[/\\]package\.json|[/\\]\.env(?:\.example)?|[/\\]\.github[/\\]workflows[/\\][^/\\]+|[/\\](?:\.mcp|mcp)\.json|[/\\](?:AGENTS|CLAUDE)\.md)$/i;
 
@@ -124,19 +109,12 @@ export function activate(context: vscode.ExtensionContext) {
       if (!folder) return void vscode.window.showWarningMessage("Open a workspace folder before generating instructions.");
       const approval = await vscode.window.showWarningMessage("Generate or update Agent Watchtower instruction files in this workspace?", { modal: true }, "Generate Files");
       if (approval !== "Generate Files") return;
-      const files: Array<[string, string]> = [
-        ["AGENTS.md", instructionContent],
-        [".codex/watchtower-review.md", instructionContent],
-        [".cursor/rules/watchtower-review.mdc", instructionContent],
-        [".github/copilot-instructions.md", instructionContent],
-        [".agent-safety.yml", "version: 1\ndefault_mode: deny\nblocked_tools:\n  - shell\n  - deploy\napproval_required_tools:\n  - package-scripts\n  - github-workflows\n  - mcp-config\n"],
-      ];
-      for (const [path, content] of files) {
-        const uri = vscode.Uri.joinPath(folder.uri, ...path.split("/"));
-        await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(uri, ".."));
-        await vscode.workspace.fs.writeFile(uri, Buffer.from(content, "utf8"));
+      try {
+        await runWatchtowerCommand(folder.uri.fsPath, context.extensionPath, "generate-instructions");
+        void vscode.window.showInformationMessage("Agent Watchtower instruction files generated.");
+      } catch (error) {
+        void vscode.window.showErrorMessage(error instanceof Error ? error.message : "Could not generate instructions.");
       }
-      void vscode.window.showInformationMessage("Agent Watchtower instruction files generated.");
     }),
   );
 }

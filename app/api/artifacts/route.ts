@@ -1,3 +1,4 @@
+import { readPortalJson } from "@/lib/security/portalAccess";
 import {
   generateCICDGateSummary,
   generateComplianceEvidenceSummary,
@@ -7,7 +8,6 @@ import {
   generateSecurityCourtroomSummary,
 } from "@/lib/report/artifactGenerator";
 import {
-  readJsonObject,
   validateFixResult,
   validateScanResult,
   validationErrorResponse,
@@ -15,7 +15,7 @@ import {
 
 export async function POST(request: Request) {
   try {
-    const body = await readJsonObject(request);
+    const body = await readPortalJson(request);
     const scanResult = validateScanResult(body.scanResult);
     const fixResult = validateFixResult(body.fixResult);
     const input = { scanResult, fixResult };

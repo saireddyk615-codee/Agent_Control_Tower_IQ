@@ -1,4 +1,5 @@
-import { access, appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { readProjectText, writeProjectFile } from "./projectFiles.ts";
+import { access } from "node:fs/promises";
 import { join } from "node:path";
 import type { WatchtowerRunResult } from "../../types/security.ts";
 import { validateWatchtowerRepoPath } from "./watchtowerValidation.ts";
@@ -22,12 +23,16 @@ async function exists(path: string) {
   try { await access(path); return true; } catch { return false; }
 }
 
-const safetyContent: Record<string, (result: WatchtowerRunResult) => string> = {
+const instructionFiles: Record<string, () => string> = {
   "AGENTS.md": () => instructions,
   ".codex/watchtower-review.md": () => instructions,
   ".cursor/rules/watchtower-review.mdc": () => instructions,
   ".github/copilot-instructions.md": () => instructions,
   ".agent-safety.yml": () => "version: 1\ndefault_mode: deny\nblocked_tools:\n  - shell\n  - deploy\napproval_required_tools:\n  - package-scripts\n  - github-workflows\n  - mcp-config\n",
+};
+
+const safetyContent: Record<string, (result: WatchtowerRunResult) => string> = {
+  ...instructionFiles,
   "agent.lock.json": (result) => JSON.stringify({ projectName: result.projectName, decision: result.decision, riskScore: result.riskScore, generatedAt: result.generatedAt }, null, 2),
 };
 
@@ -55,24 +60,22 @@ export async function applySelectedWatchtowerSafeFixes(repoPathValue: string, re
     }
     if (finding.file === ".gitignore") {
       const gitignore = join(repoPath, ".gitignore");
-      const ignoreText = await exists(gitignore) ? await readFile(gitignore, "utf8") : "";
-      if (!/(^|\n)\.env(?:\n|$)/.test(ignoreText)) await appendFile(gitignore, `${ignoreText && !ignoreText.endsWith("\n") ? "\n" : ""}.env\n`, "utf8");
+      const ignoreText = await exists(gitignore) ? await readProjectText(repoPath, gitignore) : "";
+      if (!/(^|\n)\.env(?:\n|$)/.test(ignoreText)) await writeProjectFile(repoPath, gitignore, `${ignoreText}${ignoreText && !ignoreText.endsWith("\n") ? "\n" : ""}.env\n`);
       applied.push({ fixId, file: ".gitignore", message: "Added the .env ignore rule." });
       continue;
     }
     const content = safetyContent[finding.file];
-    if (!content) {
+    if (!Object.hasOwn(safetyContent, finding.file)) {
       skipped.push({ fixId, reason: "This finding is outside the approved safe-fix allowlist." });
       continue;
     }
     const path = join(repoPath, finding.file);
-    await mkdir(join(path, ".."), { recursive: true });
-    await writeFile(path, content(result), "utf8");
+    await writeProjectFile(repoPath, path, content(result));
     applied.push({ fixId, file: finding.file, message: `Generated approved safety file ${finding.file}.` });
   }
-  await mkdir(join(repoPath, ".agent-control-tower"), { recursive: true });
-  await writeFile(join(repoPath, ".agent-control-tower", "WATCHTOWER_FIX_PLAN.md"), fixPlan(result), "utf8");
-  await writeFile(join(repoPath, ".agent-control-tower", "watchtower-suggested-fixes.patch"), patchPreview(result), "utf8");
+  await writeProjectFile(repoPath, join(repoPath, ".agent-control-tower", "WATCHTOWER_FIX_PLAN.md"), fixPlan(result));
+  await writeProjectFile(repoPath, join(repoPath, ".agent-control-tower", "watchtower-suggested-fixes.patch"), patchPreview(result));
   const message = skipped.length
     ? "Only safe auto-fixes were applied. Manual-review findings were skipped."
     : applied.length
@@ -83,34 +86,29 @@ export async function applySelectedWatchtowerSafeFixes(repoPathValue: string, re
 
 export async function applyWatchtowerSafeFixes(repoPathValue: string, result: WatchtowerRunResult) {
   const repoPath = await validateWatchtowerRepoPath(repoPathValue);
-  const files = [
-    ["AGENTS.md", instructions],
-    [".codex/watchtower-review.md", instructions],
-    [".cursor/rules/watchtower-review.mdc", instructions],
-    [".github/copilot-instructions.md", instructions],
-    [".agent-safety.yml", "version: 1\ndefault_mode: deny\nblocked_tools:\n  - shell\n  - deploy\napproval_required_tools:\n  - package-scripts\n  - github-workflows\n  - mcp-config\n"],
-    ["agent.lock.json", JSON.stringify({ projectName: result.projectName, decision: result.decision, riskScore: result.riskScore, generatedAt: result.generatedAt }, null, 2)],
-  ] as const;
   const applied: string[] = [];
-  for (const [file, content] of files) {
-    const path = join(repoPath, file);
-    await mkdir(join(path, ".."), { recursive: true });
-    await writeFile(path, content, "utf8");
+  for (const [file, render] of Object.entries(safetyContent)) {
+    await writeProjectFile(repoPath, join(repoPath, file), render(result));
     applied.push(file);
   }
   const gitignore = join(repoPath, ".gitignore");
-  const ignoreText = await exists(gitignore) ? await readFile(gitignore, "utf8") : "";
+  const ignoreText = await exists(gitignore) ? await readProjectText(repoPath, gitignore) : "";
   if (await exists(join(repoPath, ".env")) && !/(^|\n)\.env(?:\n|$)/.test(ignoreText)) {
-    await appendFile(gitignore, `${ignoreText && !ignoreText.endsWith("\n") ? "\n" : ""}.env\n`, "utf8");
+    await writeProjectFile(repoPath, gitignore, `${ignoreText}${ignoreText && !ignoreText.endsWith("\n") ? "\n" : ""}.env\n`);
     applied.push(".gitignore");
   }
   if (await exists(join(repoPath, ".env")) && !(await exists(join(repoPath, ".env.example")))) {
-    await writeFile(join(repoPath, ".env.example"), "# Add documented environment variable names with placeholder values only.\nEXAMPLE_API_KEY=replace-with-managed-secret\n", "utf8");
+    await writeProjectFile(repoPath, join(repoPath, ".env.example"), "# Add documented environment variable names with placeholder values only.\nEXAMPLE_API_KEY=replace-with-managed-secret\n");
     applied.push(".env.example");
   }
-  await mkdir(join(repoPath, ".agent-control-tower"), { recursive: true });
-  await writeFile(join(repoPath, ".agent-control-tower", "WATCHTOWER_FIX_PLAN.md"), fixPlan(result), "utf8");
-  await writeFile(join(repoPath, ".agent-control-tower", "watchtower-suggested-fixes.patch"), patchPreview(result), "utf8");
+  await writeProjectFile(repoPath, join(repoPath, ".agent-control-tower", "WATCHTOWER_FIX_PLAN.md"), fixPlan(result));
+  await writeProjectFile(repoPath, join(repoPath, ".agent-control-tower", "watchtower-suggested-fixes.patch"), patchPreview(result));
   applied.push(".agent-control-tower/WATCHTOWER_FIX_PLAN.md", ".agent-control-tower/watchtower-suggested-fixes.patch");
   return applied;
+}
+
+export async function generateWatchtowerInstructions(repoPath: string) {
+  for (const file of Object.keys(instructionFiles)) {
+    await writeProjectFile(repoPath, join(repoPath, file), instructionFiles[file]());
+  }
 }

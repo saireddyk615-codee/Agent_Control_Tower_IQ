@@ -1,4 +1,5 @@
-import { readJsonObject, RequestValidationError, validationErrorResponse } from "@/lib/security/validateRequest";
+import { readPortalJson } from "@/lib/security/portalAccess";
+import { RequestValidationError, validationErrorResponse } from "@/lib/security/validateRequest";
 import { runWatchtowerOnce } from "@/lib/watchtower/watchtowerEngine";
 import { toWatchtowerUserReport } from "@/lib/watchtower/watchtowerUserReport";
 import { watchtowerConfigFromBody } from "@/lib/watchtower/watchtowerValidation";
@@ -11,7 +12,7 @@ const allowedChecks = new Set([
 
 export async function POST(request: Request) {
   try {
-    const body = await readJsonObject(request);
+    const body = await readPortalJson(request);
     if (!Array.isArray(body.checks) || !body.checks.length || body.checks.length > allowedChecks.size || !body.checks.every((check) => typeof check === "string" && allowedChecks.has(check))) {
       throw new RequestValidationError("Select at least one valid Watchtower check.");
     }

@@ -8,11 +8,7 @@ import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { PageHeader } from "@/components/ui/PageHeader";
 import type { ProjectRiskComparisonResult } from "@/lib/watchtower/projectComparison";
 
-const demoPaths = [
-  "/Users/shivareddy/IdeaProjects/RoVora1/stealth-resume-ace",
-  "/Users/shivareddy/IdeaProjects/Workout App",
-  "/Users/shivareddy/IdeaProjects/SecureGuard-LM IQ",
-].join("\n");
+const demoPaths = ["data/demo", "data/policies"].join("\n");
 
 type ComparisonResponse = ProjectRiskComparisonResult & {
   reportPaths: { markdownPath: string; jsonPath: string };

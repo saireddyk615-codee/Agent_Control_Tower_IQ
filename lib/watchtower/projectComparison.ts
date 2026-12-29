@@ -1,4 +1,5 @@
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { readProjectText, writeProjectFile } from "./projectFiles.ts";
+import { access, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { WatchtowerFinding, WatchtowerRunResult } from "../../types/security.ts";
 
@@ -89,7 +90,7 @@ export async function compareProjectRisks(input: ProjectRiskComparisonInput): Pr
       continue;
     }
     try {
-      reports.push({ projectName: item.projectName, repoPath: item.repoPath, report: JSON.parse(await readFile(item.reportPath, "utf8")) as WatchtowerRunResult });
+      reports.push({ projectName: item.projectName, repoPath: item.repoPath, report: JSON.parse(await readProjectText(item.repoPath, item.reportPath)) as WatchtowerRunResult });
     } catch {
       missingReports.push({ ...item, reason: "Watchtower report could not be parsed." });
     }
@@ -205,7 +206,7 @@ export async function writeProjectRiskComparisonReports(result: ProjectRiskCompa
   await mkdir(outputDir, { recursive: true });
   const markdownPath = join(outputDir, "PROJECT_RISK_COMPARISON_REPORT.md");
   const jsonPath = join(outputDir, "PROJECT_RISK_COMPARISON_REPORT.json");
-  await writeFile(markdownPath, projectRiskComparisonMarkdown(result), "utf8");
-  await writeFile(jsonPath, JSON.stringify(result, null, 2), "utf8");
+  await writeProjectFile(outputDir, markdownPath, projectRiskComparisonMarkdown(result));
+  await writeProjectFile(outputDir, jsonPath, JSON.stringify(result, null, 2));
   return { markdownPath, jsonPath };
 }

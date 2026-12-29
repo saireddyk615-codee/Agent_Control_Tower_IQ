@@ -1,23 +1,13 @@
-import { access, chmod, copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { readProjectText, writeProjectFile } from "./projectFiles.ts";
+import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { validateWatchtowerRepoPath } from "./watchtowerValidation.ts";
-
-const hookContent = `#!/bin/sh
-echo "Running Agent Watchtower commit gate..."
-npm run watchtower -- scan --repo . --commit-gate
-STATUS=$?
-if [ "$STATUS" -ne 0 ]; then
-  echo "Agent Watchtower blocked this commit."
-  exit 1
-fi
-exit 0
-`;
 
 async function exists(path: string) {
   try { await access(path); return true; } catch { return false; }
 }
 
-export async function installWatchtowerPreCommitHook(repoPath: string): Promise<{
+export async function installWatchtowerPreCommitHook(repoPath: string, cliPath = join(process.cwd(), "cli", "watchtower.mjs")): Promise<{
   installed: boolean;
   hookPath: string;
   message: string;
@@ -29,13 +19,16 @@ export async function installWatchtowerPreCommitHook(repoPath: string): Promise<
   if (!(await exists(join(resolved, ".git"))) || !(await exists(hooksDirectory))) {
     return { installed: false, hookPath, message: "No local .git/hooks directory was found." };
   }
-  await mkdir(hooksDirectory, { recursive: true });
+  const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
+  const hookContent = `#!/bin/sh
+echo "Running Agent Watchtower commit gate..."
+exec env ELECTRON_RUN_AS_NODE=1 ${quote(process.execPath)} ${quote(cliPath)} scan --repo . --commit-gate
+`;
   if (await exists(hookPath)) {
-    const current = await readFile(hookPath, "utf8");
+    const current = await readProjectText(resolved, hookPath);
     if (current === hookContent) return { installed: true, hookPath, message: "Agent Watchtower pre-commit gate is already installed." };
-    await copyFile(hookPath, backupPath);
+    await writeProjectFile(resolved, backupPath, current, 0o755);
   }
-  await writeFile(hookPath, hookContent, "utf8");
-  await chmod(hookPath, 0o755);
+  await writeProjectFile(resolved, hookPath, hookContent, 0o755);
   return { installed: true, hookPath, message: await exists(backupPath) ? `Installed Watchtower gate. Existing hook backed up to ${backupPath}.` : "Installed Agent Watchtower pre-commit gate." };
 }

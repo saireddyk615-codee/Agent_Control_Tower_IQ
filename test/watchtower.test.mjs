@@ -108,6 +108,8 @@ test("VS Code result parser accepts safe and blocked results", () => {
 test("VS Code extension runner invokes the bundled local CLI for a workspace", async () => {
   const path = await repo();
   await writeFile(join(path, ".env"), 'TOKEN="synthetic_fake_secret_value"');
+  await mkdir(join(path, "cli"));
+  await writeFile(join(path, "cli", "watchtower.mjs"), "throw new Error('Workspace scanner must never run')");
   const result = await runWatchtowerScan({ workspacePath: path, extensionPath: fileURLToPath(new URL("../vscode-extension", import.meta.url)), checks: "quick" });
   assert.equal(result.decision, "blocked");
   assert.ok(result.findings.some((finding) => finding.file === ".env"));

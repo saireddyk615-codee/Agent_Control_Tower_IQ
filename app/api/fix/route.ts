@@ -1,6 +1,6 @@
+import { readPortalJson } from "@/lib/security/portalAccess";
 import { generateSecureFix } from "@/lib/fixer/secureFixer";
 import {
-  readJsonObject,
   validateCode,
   validateIssues,
   validationErrorResponse,
@@ -8,7 +8,7 @@ import {
 
 export async function POST(request: Request) {
   try {
-    const body = await readJsonObject(request);
+    const body = await readPortalJson(request);
     const code = validateCode(body.code);
     const issues = validateIssues(body.issues);
     return Response.json(generateSecureFix(code, issues));

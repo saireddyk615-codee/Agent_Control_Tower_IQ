@@ -1,4 +1,6 @@
-import { readJsonObject, RequestValidationError, validationErrorResponse } from "@/lib/security/validateRequest";
+import { azureIsConfigured } from "@/lib/foundry-iq/client";
+import { readPortalJson, reserveAzureQueries } from "@/lib/security/portalAccess";
+import { RequestValidationError, validationErrorResponse } from "@/lib/security/validateRequest";
 import { enrichFindings } from "@/lib/foundry-iq/enrichFinding";
 import type { EnrichmentFindingInput } from "@/lib/foundry-iq/types";
 
@@ -28,7 +30,7 @@ function validateFinding(value: unknown, index: number): EnrichmentFindingInput 
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const body = await readJsonObject(request);
+    const body = await readPortalJson(request);
 
     if (!Array.isArray(body.findings)) {
       throw new RequestValidationError("findings must be an array.");
@@ -41,6 +43,7 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const findings = body.findings.map(validateFinding);
+    if (azureIsConfigured()) reserveAzureQueries(findings.length);
     const result   = await enrichFindings(findings);
 
     return Response.json(result);

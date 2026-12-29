@@ -46,6 +46,9 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install scanner build dependencies
+        run: npm ci
+
       - name: Install extension dependencies
         run: npm run extension:install
 

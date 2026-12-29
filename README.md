@@ -101,12 +101,19 @@ CLI (cli/)
 # Install dependencies
 npm install
 
+# Before starting, configure the local operator password in .env.local (see below).
 # Start web portal
 npm run dev
 
 # Open in browser
 open http://localhost:3000/watchtower
 ```
+
+### Local portal access
+
+Set `WATCHTOWER_PASSWORD` in the server environment or in an untracked `.env.local` file. Use a unique password of at least 20 characters. The browser asks for the username `watchtower` and this password. API clients use the same HTTP Basic credentials. The portal binds to IPv4 loopback by default. Use TLS if you deliberately put an authenticated reverse proxy in front of it.
+
+The portal allows the bundled `data/demo` and `data/policies` directories. Set `WATCHTOWER_PROJECT_ROOTS` to add exact project directories, separated by `:` on macOS/Linux or `;` on Windows. Restart the portal after changing the settings. The CLI still takes an explicitly selected local directory. Watchtower flags projects with linked Git metadata or unrecognized local Git settings for manual diff review. Azure enrichment and legacy Azure-backed scans share a budget of 100 search queries per minute per local server process.
 
 ## Foundry IQ Integration
 
@@ -192,8 +199,9 @@ Session is preserved across Watchtower → Reports → Compare → IDE Extension
 ### Option A — Extension Development Host (F5)
 
 ```bash
+npm ci  # at the repository root
 cd vscode-extension
-npm install
+npm ci
 npm run compile
 # Press F5 in VS Code to open Extension Development Host
 ```
@@ -201,6 +209,7 @@ npm run compile
 ### Option B — Install from VSIX
 
 ```bash
+npm ci && npm run extension:install  # at the repository root
 cd vscode-extension
 npm run package          # generates .vsix
 # In VS Code: Extensions → Install from VSIX → select the generated file
@@ -238,7 +247,7 @@ After a scan, reports are written to `.agent-control-tower/` inside the project:
 ## Tests
 
 ```bash
-npm test          # 28 unit tests — all pass
+npm test          # unit tests, including security regressions
 npm run lint      # ESLint — clean
 npm run build     # Next.js production build
 npm run live:test # Live integration test (requires target projects)

@@ -43,14 +43,17 @@
     }
   },
   "scripts": {
+    "precompile": "npm --prefix .. run bundle:scanner",
+    "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "package": "vsce package --allow-missing-repository"
   },
+  "overrides": { "minimatch": "11.0.30" },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.90.0",
     "typescript": "^5.0.0",
-    "@vscode/vsce": "^3.6.0"
+    "@vscode/vsce": "^4.1.1"
   }
 }

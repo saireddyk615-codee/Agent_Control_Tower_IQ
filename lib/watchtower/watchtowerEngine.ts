@@ -1,5 +1,6 @@
+import { readProjectText, writeProjectFile } from "./projectFiles.ts";
 import { execFile } from "node:child_process";
-import { access, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { access, realpath, readdir, stat } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { analyzeAgentDiff } from "../studio/agentDiffGuard.ts";
@@ -33,7 +34,7 @@ function isInside(repoPath: string, target: string) {
 }
 
 async function collectRecursive(repoPath: string, directory: string, depth = 0): Promise<string[]> {
-  if (depth > 4 || !(await exists(directory))) return [];
+  if (depth > 4 || (await realpath(directory).catch(() => undefined)) !== directory) return [];
   const output: string[] = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (["node_modules", ".next", "dist", "build", ".git", ".agent-control-tower"].includes(entry.name)) continue;
@@ -49,7 +50,7 @@ async function collectTargets(repoPath: string): Promise<string[]> {
   const files = new Set<string>();
   for (const target of exactTargets) {
     const path = join(repoPath, target);
-    if (await exists(path)) files.add(path);
+    if ((await realpath(path).catch(() => undefined)) === path) files.add(path);
   }
   for (const directory of [".github/workflows", ".cursor/rules", ".codex"]) {
     for (const file of await collectRecursive(repoPath, join(repoPath, directory))) files.add(file);
@@ -164,7 +165,7 @@ async function addBaselineFindings(repoPath: string, findings: WatchtowerFinding
     if (!(await exists(join(repoPath, file)))) addFinding(findings, "agent_config", "low", file, "file missing", "A recommended local agent-safety instruction file is missing.", `Generate ${file}.`, 1, title, true);
   }
   if (await exists(join(repoPath, ".env"))) {
-    const ignore = await exists(join(repoPath, ".gitignore")) ? await readFile(join(repoPath, ".gitignore"), "utf8") : "";
+    const ignore = await exists(join(repoPath, ".gitignore")) ? await readProjectText(repoPath, join(repoPath, ".gitignore")) : "";
     if (!/(^|\n)\.env(?:\n|$)/.test(ignore)) addFinding(findings, "secret", "critical", ".gitignore", ".env ignore rule missing", ".env exists but is not explicitly ignored.", "Add .env to .gitignore.", 1, "Protect .env in .gitignore", true);
   }
 }
@@ -172,10 +173,27 @@ async function addBaselineFindings(repoPath: string, findings: WatchtowerFinding
 async function safeGit(repoPath: string) {
   if (!(await exists(join(repoPath, ".git")))) return { changedFiles: [] as string[], diff: "" };
   try {
-    const options = { cwd: repoPath, timeout: 10_000, maxBuffer: 2_000_000, encoding: "utf8" as const, env: process.env };
-    const status = await execFileAsync("git", ["status", "--porcelain"], options);
-    const names = await execFileAsync("git", ["diff", "--name-only", "--no-ext-diff"], options);
-    const diff = await execFileAsync("git", ["diff", "--no-ext-diff", "--no-color"], options);
+    const gitDir = join(repoPath, ".git");
+    const config = join(gitDir, "config");
+    const skipped = { changedFiles: [], diff: "", skipped: true };
+    if ((await realpath(config).catch(() => "")) !== config) return skipped;
+    const options = {
+      cwd: repoPath, timeout: 10_000, maxBuffer: 2_000_000, encoding: "utf8" as const,
+      env: {
+        NODE_ENV: process.env.NODE_ENV, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
+        GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null",
+        GIT_ATTR_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0",
+      },
+    };
+    // Inspect names only, without resolving includes or enabling repository-defined helpers.
+    const keys = await execFileAsync("git", ["config", "--file", config, "--no-includes", "--null", "--name-only", "--list"], options);
+    const metadata = /^(?:core\.(?:repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|autocrlf|symlinks)|remote\..+\.(?:url|fetch|pushurl)|branch\..+\.(?:remote|merge|vscode-merge-base)|user\.(?:name|email)|extensions\.objectformat)$/i;
+    if (keys.stdout.split("\0").some((key) => key && !metadata.test(key))) return skipped;
+    const flags = ["--git-dir", gitDir, "--work-tree", repoPath, "-c", "core.fsmonitor=false"];
+    const status = await execFileAsync("git", [...flags, "status", "--ignore-submodules=all", "--porcelain"], options);
+    const diffArgs = [...flags, "diff", "--ignore-submodules=all", "--no-textconv", "--no-ext-diff"];
+    const names = await execFileAsync("git", [...diffArgs, "--name-only"], options);
+    const diff = await execFileAsync("git", [...diffArgs, "--no-color"], options);
     const statusFiles = status.stdout.split("\n").filter(Boolean).map((line) => line.slice(3).trim());
     return { changedFiles: [...new Set([...statusFiles, ...names.stdout.split("\n").filter(Boolean)])], diff: diff.stdout };
   } catch {
@@ -198,11 +216,10 @@ function buildArtifacts(config: WatchtowerConfig, base: Omit<WatchtowerRunResult
 
 export async function writeWatchtowerResult(result: WatchtowerRunResult) {
   const reportDirectory = join(result.repoPath, ".agent-control-tower");
-  await mkdir(reportDirectory, { recursive: true });
-  await writeFile(join(reportDirectory, "watchtower-latest.json"), JSON.stringify(result, null, 2), "utf8");
+  await writeProjectFile(result.repoPath, join(reportDirectory, "watchtower-latest.json"), JSON.stringify(result, null, 2));
   const markdown = result.generatedArtifacts.find((artifact) => artifact.path === "AGENT_WATCHTOWER_REPORT.md")?.content ?? `# Agent Watchtower Report\n\n${result.summary}\n`;
-  await writeFile(join(reportDirectory, "WATCHTOWER_REPORT.md"), markdown, "utf8");
-  await writeFile(join(reportDirectory, "WATCHTOWER_FIX_PLAN.md"), `# Watchtower Fix Plan\n\n${result.findings.map((finding) => `- [${finding.severity.toUpperCase()}] ${finding.file}: ${finding.recommendation}${finding.safeFixAvailable ? " (safe fix available)" : " (human approval required)"}`).join("\n") || "No findings."}\n`, "utf8");
+  await writeProjectFile(result.repoPath, join(reportDirectory, "WATCHTOWER_REPORT.md"), markdown);
+  await writeProjectFile(result.repoPath, join(reportDirectory, "WATCHTOWER_FIX_PLAN.md"), `# Watchtower Fix Plan\n\n${result.findings.map((finding) => `- [${finding.severity.toUpperCase()}] ${finding.file}: ${finding.recommendation}${finding.safeFixAvailable ? " (safe fix available)" : " (human approval required)"}`).join("\n") || "No findings."}\n`);
 }
 
 export async function runWatchtowerOnce(config: WatchtowerConfig): Promise<WatchtowerRunResult> {
@@ -218,7 +235,7 @@ export async function runWatchtowerOnce(config: WatchtowerConfig): Promise<Watch
     if (fileStats.size > WATCHTOWER_MAX_FILE_SIZE) continue;
     const file = relative(repoPath, path);
     if (generatedPaths.has(file)) continue;
-    const text = await readFile(path, "utf8");
+    const text = await readProjectText(repoPath, path);
     snippets.push(`${file}\n${text.slice(0, 20_000)}`);
     scanText(file, text, findings);
   }
@@ -228,10 +245,13 @@ export async function runWatchtowerOnce(config: WatchtowerConfig): Promise<Watch
       if (!sourceExtension.test(file) || generatedPaths.has(file)) continue;
       const fileStats = await stat(path);
       if (fileStats.size > WATCHTOWER_MAX_FILE_SIZE) continue;
-      scanSourceCode(file, await readFile(path, "utf8"), findings);
+      scanSourceCode(file, await readProjectText(repoPath, path), findings);
     }
   }
   const git = await safeGit(repoPath);
+  if ("skipped" in git && git.skipped) {
+    addFinding(findings, "agent_config", "medium", ".git/config", "Git diff unavailable", "The repository has external or custom Git configuration. Watchtower skipped Git commands.", "Review the Git diff separately.");
+  }
   const diffResult = analyzeAgentDiff({ approvedTask: "Watchtower monitored project changes", allowedFiles: config.allowedFiles, blockedFiles: config.blockedFiles, diffText: git.diff });
   for (const effect of diffResult.sideEffects) addFinding(findings, effect.type === "Scope creep" ? "scope_creep" : effect.type.includes("workflow") ? "github_workflow" : effect.type.includes("Package") ? "package_script" : effect.type.includes("Dependency") ? "unsafe_dependency" : "agent_config", effect.severity, effect.file ?? "git diff", effect.evidence, effect.explanation, effect.recommendation);
   for (const file of git.changedFiles) {

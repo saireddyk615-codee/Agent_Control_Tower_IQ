@@ -38,3 +38,6 @@ next-env.d.ts
 /PROJECT_RISK_COMPARISON_REPORT.md
 /vscode-extension/*.vsix
 .env.local
+
+/vscode-extension/out/scanner.mjs
+/vscode-extension/out/projectWriter.mjs

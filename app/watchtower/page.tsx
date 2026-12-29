@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable react-hooks/set-state-in-effect -- one-time portal session restoration is intentional */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePortalSession } from "@/components/providers/PortalSessionProvider";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -11,7 +11,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import type { WatchtowerUserReport } from "@/types/security";
 import type { EnrichResponse, FindingEnrichment } from "@/lib/foundry-iq/types";
 
-const demoPath = "/Users/shivareddy/IdeaProjects/Workout App";
+const demoPath = "data/demo";
 
 const checkOptions = [
   ["repo_safety",                "Repo safety"],
@@ -140,7 +140,7 @@ function SeverityChip({ severity }: { severity: string }) {
 
 export default function WatchtowerPage() {
   const { session, hydrated, updateSession, updateWatchtower, clearSession } = usePortalSession();
-  const restored = useRef(false);
+  const [restored, setRestored] = useState(false);
 
   const [repoPath,     setRepoPath]     = useState("");
   const [preset,       setPreset]       = useState("quick");
@@ -179,8 +179,8 @@ export default function WatchtowerPage() {
 
   /* ── Session restore ── */
   useEffect(() => {
-    if (!hydrated || restored.current) return;
-    restored.current = true;
+    if (!hydrated || restored) return;
+    setRestored(true);
     const saved = session.watchtower;
     setRepoPath(saved.repoPath);
     setChecks(saved.selectedChecks.length ? saved.selectedChecks : quickChecks);
@@ -197,7 +197,7 @@ export default function WatchtowerPage() {
       setMessage("Previous scan was interrupted. Run scan again.");
       updateWatchtower({ isScanRunning: false });
     }
-  }, [hydrated, session.watchtower, updateWatchtower]);
+  }, [hydrated, restored, session.watchtower, updateWatchtower]);
 
   /* ── Persist helpers ── */
   function persistRepoPath(v: string) { setRepoPath(v); updateWatchtower({ repoPath: v }); updateSession({ activeRepoPath: v || undefined }); }
@@ -343,7 +343,7 @@ export default function WatchtowerPage() {
   }
 
   function resetUiSession() {
-    clearSession(); restored.current = true;
+    clearSession(); setRestored(true);
     setRepoPath(""); setPreset("quick"); setChecks(quickChecks); setResult(null);
     setSelected([]); setFixOutcome(null); setPatch(null); setError(null); setLastScanAt(null);
     setMessage("Session cleared — project files were not modified.");
@@ -412,7 +412,7 @@ export default function WatchtowerPage() {
           <input
             aria-label="Repository path"
             className="studio-input"
-            disabled={Boolean(activeAction)}
+            disabled={!restored || Boolean(activeAction)}
             onChange={(e) => persistRepoPath(e.target.value)}
             placeholder="/path/to/your/project  (spaces in path are supported)"
             value={repoPath}

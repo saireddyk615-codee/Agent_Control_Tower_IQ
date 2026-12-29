@@ -93,6 +93,7 @@ export async function enrichFindingAzure(
   try {
     const res = await fetch(url, {
       method: "POST",
+      redirect: "error",
       headers: { "Content-Type": "application/json", "api-key": apiKey },
       body: JSON.stringify({ search: buildSearchQuery(finding), top: AZURE_TOP_RESULTS }),
       signal: AbortSignal.timeout(AZURE_TIMEOUT_MS),

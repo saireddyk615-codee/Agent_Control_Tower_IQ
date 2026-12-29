@@ -2,7 +2,7 @@
 /* eslint-disable react-hooks/set-state-in-effect -- one-time portal session restoration is intentional */
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { usePortalSession } from "@/components/providers/PortalSessionProvider";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -14,7 +14,7 @@ import type { EnrichResponse, FindingEnrichment } from "@/lib/foundry-iq/types";
 
 export default function ReportsPage() {
   const { session, hydrated, updateSession, updateReports, updateWatchtower } = usePortalSession();
-  const restored = useRef(false);
+  const [restored, setRestored] = useState(false);
 
   const [repoPath, setRepoPath] = useState("");
   const [report,   setReport]   = useState<WatchtowerUserReport | null>(null);
@@ -27,8 +27,8 @@ export default function ReportsPage() {
 
   /* ── Restore from session ── */
   useEffect(() => {
-    if (!hydrated || restored.current) return;
-    restored.current = true;
+    if (!hydrated || restored) return;
+    setRestored(true);
     const savedReport = (session.reports.lastLoadedReport ?? session.watchtower.lastResult) as WatchtowerUserReport | null;
     setRepoPath(session.reports.repoPath || session.activeRepoPath || session.watchtower.repoPath);
     setReport(savedReport);
@@ -36,7 +36,7 @@ export default function ReportsPage() {
     if (session.watchtower.lastResult && !session.reports.lastLoadedReport) {
       setMessage("Showing last Watchtower scan — load report to refresh from disk.");
     }
-  }, [hydrated, session]);
+  }, [hydrated, restored, session]);
 
   function changeRepoPath(v: string) {
     setRepoPath(v);
@@ -135,7 +135,7 @@ export default function ReportsPage() {
           <input
             aria-label="Repository path"
             className="studio-input"
-            disabled={Boolean(active)}
+            disabled={!restored || Boolean(active)}
             onChange={(e) => changeRepoPath(e.target.value)}
             placeholder="/path/to/repository"
             value={repoPath}
